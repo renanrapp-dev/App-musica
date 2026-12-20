@@ -17,7 +17,7 @@ async function clearDemo(){if(!await ask({title:'Remover exemplos',msg:'Todos os
  for(const c of ['payments','invoices','lessons','progress','goals','students'])for(const d of S[c].filter(x=>x.demo)){await del(c,d.id);n++;}
  for(const a of S.audit.filter(x=>String(x.studentId||'').startsWith('demo')))await del('audit',a.id);toast(n+' registros de exemplo removidos.');}
 function resizeImg(file,max,type,q){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.width*k));c.height=Math.max(1,Math.round(im.height*k));c.getContext('2d').drawImage(im,0,0,c.width,c.height);res(c.toDataURL(type,q));};im.onerror=rej;im.src=r.result;};r.onerror=rej;r.readAsDataURL(file);});}
-async function backup(){const data={app:'MusicFlow',version:1,exportedAt:new Date().toISOString(),settings:S.settings||{}};COLS.forEach(c=>data[c]=S[c]);await saveFile(`musicflow-backup-${S.today}.json`,JSON.stringify(data));}
+async function backup(){const data={app:'MusicFlow',version:1,exportedAt:new Date().toISOString(),settings:S.settings||{}};COLS.forEach(c=>data[c]=S[c]);await saveFile(`musicflow-backup-${S.today}.json`,JSON.stringify(data));try{localStorage.setItem('mf_last_backup',S.today);}catch(e){}}
 async function importBackup(file){let d;try{d=JSON.parse(await file.text());}catch(e){toast('Arquivo inválido.','bad');return;}if(!d||d.app!=='MusicFlow'){toast('Este arquivo não é um backup do MusicFlow.','bad');return;}
  const tot=COLS.reduce((a,c)=>a+(Array.isArray(d[c])?d[c].length:0),0);if(!await ask({title:'Restaurar backup',msg:`Serão gravados ${tot} registros. Registros com o mesmo identificador serão substituídos; o que não está no backup permanece.`,ok:'Restaurar'}))return;
  toast('Restaurando…');if(d.settings&&Object.keys(d.settings).length)await put('settings','main',d.settings);
@@ -64,7 +64,7 @@ const A={
  'cfg-save'(){saveCfg().catch(e=>toast(errMsg(e),'bad'));},
  'plan-add'(){$('#plans').insertAdjacentHTML('beforeend',planRow({id:uid(),name:'',type:'mensal',value:0}));S.dirtyCfg=true;},
  'plan-del'(el){el.closest('.prow').remove();S.dirtyCfg=true;},
- backup(){backup();},'pwa-install'(){return window.MFX.install().then(ok=>{toast(ok?'App instalado.':'Instalação cancelada.');render();});},'pwa-dismiss'(){try{localStorage.setItem('mf_install_dismissed','1');}catch(e){}render();},'sign-out'(){window.MFX.signOut();},'demo-load'(){loadDemo().catch(e=>toast(errMsg(e),'bad'));},'demo-clear'(){clearDemo().catch(e=>toast(errMsg(e),'bad'));},
+ backup(){backup();},'pwa-install'(){return window.MFX.install().then(ok=>{toast(ok?'App instalado.':'Instalação cancelada.');render();});},'pwa-dismiss'(){try{localStorage.setItem('mf_install_dismissed','1');}catch(e){}render();},'demo-load'(){loadDemo().catch(e=>toast(errMsg(e),'bad'));},'demo-clear'(){clearDemo().catch(e=>toast(errMsg(e),'bad'));},
  copy(){const t=$('#m-text');t.select();(navigator.clipboard?navigator.clipboard.writeText(t.value):Promise.reject()).then(()=>toast('Texto copiado.')).catch(()=>toast('Selecione o texto e copie manualmente.'));},
  'qa-presenca'(){todayPick('presenca');},'qa-falta'(){todayPick('falta');},
  'inv-gen-month'(){}

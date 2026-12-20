@@ -2,19 +2,17 @@
 
 Aplicativo de gestão para professor particular de música: alunos, mensalidades e pagamentos, agenda, frequência e reposições, evolução musical, relatórios e recibos em PDF.
 
-O app é um site instalável (PWA) para **celular e tablet**, com **login próprio** e **banco de dados na nuvem** (Firebase Auth + Firestore). Funciona sem internet depois da primeira abertura e sincroniza quando a conexão volta.
+O app é um site instalável (PWA) para **celular e tablet**. Os dados ficam salvos no próprio aparelho (IndexedDB), sem servidor e sem login, e tudo funciona sem internet.
 
 ## Colocar no ar
 
-Siga o passo a passo em **[FIREBASE.md](FIREBASE.md)**: publicar no GitHub Pages, criar o projeto Firebase, colar as regras de segurança (`firestore.rules`) e instalar no aparelho.
+Siga **[INSTALAR.md](INSTALAR.md)**: ativar o GitHub Pages e instalar no aparelho.
 
 ## Estrutura
 
 - `index.html`: app independente (gerado por `./build.sh`). É o que o GitHub Pages publica.
 - `manifest.webmanifest`, `sw.js`, `icons/`: instalação como aplicativo e uso offline.
-- `config.js`: configuração opcional do Firebase (se vazio, o app pede para colar no primeiro acesso).
-- `firestore.rules`: regras que isolam os dados de cada conta.
-- `src/`: código-fonte em partes. `08-adapter.js` liga o app ao Firestore e `09-standalone.js` cuida de login, instalação e modo offline.
+- `src/`: código-fonte em partes. `08-adapter.js` é o banco local (IndexedDB) e `09-standalone.js` cuida de instalação e compartilhamento de arquivos.
 - `dist/musicflow-claude.html`: versão para abrir dentro do Claude, que usa o banco do próprio Claude (gerada pelo mesmo `build.sh`).
 
 Depois de editar qualquer arquivo em `src/`, rode `./build.sh`. Ao publicar uma versão nova, aumente o número `CACHE` em `sw.js` para os aparelhos receberem a atualização.
@@ -32,6 +30,6 @@ Depois de editar qualquer arquivo em `src/`, rode `./build.sh`. Ao publicar uma 
 
 ## Limites conhecidos
 
-- A integração com o Firebase real foi testada apenas com um Firebase simulado (login, gravação, leitura, sair, offline, instalação). O primeiro teste com o seu projeto confirma o resto.
-- No iPhone e iPad a instalação é manual (Compartilhar → Adicionar à Tela de Início); o Safari não oferece o botão automático.
-- Se desativar o cadastro de novos usuários no Firebase depois de criar sua conta, ninguém mais consegue criar contas no seu projeto.
+- Os dados ficam só no aparelho: apagar os dados do navegador ou desinstalar o app apaga tudo. Use o backup (Configurações → Backup e dados).
+- Não há sincronização entre aparelhos; para mudar de aparelho, exporte e restaure o backup.
+- No iPhone e iPad a instalação é manual (Compartilhar → Adicionar à Tela de Início).

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Gera dois arquivos a partir de src/:
-#  index.html                     app instalável (PWA) com login e banco Firebase, para publicar no GitHub Pages
+#  index.html                     app instalável (PWA) com banco no próprio aparelho, para publicar no GitHub Pages
 #  dist/musicflow-claude.html     versão para rodar dentro do Claude (usa o banco do próprio Claude)
 set -e
 cd "$(dirname "$0")"
@@ -26,7 +26,6 @@ cat <<'HEAD'
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
 <style>html{padding-top:env(safe-area-inset-top,0px)}body{margin:0}</style>
-<script src="config.js"></script>
 </head>
 <body>
 HEAD
