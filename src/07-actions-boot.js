@@ -13,6 +13,11 @@ async function loadDemo(){const T=S.today,ym=T.slice(0,7),pm=addMonths(ym,-1),su
  await put('goals','demogoal',{demo:true,studentId:'demo0',desc:'Tocar a primeira música completa',kind:'curto',deadline:addDays(T,30),created:addDays(T,-20),status:'andamento'});
  await put('progress','demoprog',{demo:true,studentId:'demo0',date:addDays(T,-7),type:'aula',content:'Acordes abertos e ritmo básico',exercises:'Troca entre Dó e Sol por 10 minutos por dia',songs:'',techniques:'Pestana inicial',difficulties:'Troca de acordes',private:'',links:[],createdAt:Date.now()});
  toast('Exemplos carregados. Remova quando quiser em Configurações.');}
+async function wipeAll(){
+ if(!await ask({title:'Apagar todos os dados?',msg:'Isso apaga <b>todos</b> os alunos, pagamentos, aulas, evolução e configurações. Exporte um backup antes se quiser guardar uma cópia.',ok:'Continuar',danger:true}))return;
+ if(!await ask({title:'Tem certeza?',msg:'Esta ação <b>não pode ser desfeita</b>. Tudo será apagado agora.',ok:'Apagar tudo',danger:true}))return;
+ let n=0;for(const c of ['payments','invoices','lessons','progress','goals','students','audit'])for(const d of S[c].slice()){await del(c,d.id);n++;}
+ await del('settings','main');toast('Todos os dados foram apagados.');}
 async function clearDemo(){if(!await ask({title:'Remover exemplos',msg:'Todos os registros de exemplo serão apagados. Seus dados reais não são afetados.',ok:'Remover',danger:true}))return;let n=0;
  for(const c of ['payments','invoices','lessons','progress','goals','students'])for(const d of S[c].filter(x=>x.demo)){await del(c,d.id);n++;}
  for(const a of S.audit.filter(x=>String(x.studentId||'').startsWith('demo')))await del('audit',a.id);toast(n+' registros de exemplo removidos.');}
@@ -64,7 +69,7 @@ const A={
  'cfg-save'(){saveCfg().catch(e=>toast(errMsg(e),'bad'));},
  'plan-add'(){$('#plans').insertAdjacentHTML('beforeend',planRow({id:uid(),name:'',type:'mensal',value:0}));S.dirtyCfg=true;},
  'plan-del'(el){el.closest('.prow').remove();S.dirtyCfg=true;},
- backup(){backup();},'pwa-install'(){return window.MFX.install().then(ok=>{toast(ok?'App instalado.':'Instalação cancelada.');render();});},'pwa-dismiss'(){try{localStorage.setItem('mf_install_dismissed','1');}catch(e){}render();},'demo-load'(){loadDemo().catch(e=>toast(errMsg(e),'bad'));},'demo-clear'(){clearDemo().catch(e=>toast(errMsg(e),'bad'));},
+ backup(){backup();},'pwa-install'(){return window.MFX.install().then(ok=>{toast(ok?'App instalado.':'Instalação cancelada.');render();});},'pwa-dismiss'(){try{localStorage.setItem('mf_install_dismissed','1');}catch(e){}render();},'demo-load'(){loadDemo().catch(e=>toast(errMsg(e),'bad'));},'wipe-all'(){wipeAll().catch(e=>toast(errMsg(e),'bad'));},'demo-clear'(){clearDemo().catch(e=>toast(errMsg(e),'bad'));},
  copy(){const t=$('#m-text');t.select();(navigator.clipboard?navigator.clipboard.writeText(t.value):Promise.reject()).then(()=>toast('Texto copiado.')).catch(()=>toast('Selecione o texto e copie manualmente.'));},
  'qa-presenca'(){todayPick('presenca');},'qa-falta'(){todayPick('falta');},
  'inv-gen-month'(){}
