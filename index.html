@@ -1,6 +1,23 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>MusicFlow</title>
-<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Gestão de alunos, aulas e mensalidades para professores de música.">
+<meta name="theme-color" content="#24445C">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="MusicFlow">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>html{padding-top:env(safe-area-inset-top,0px)}body{margin:0}</style>
+<script src="config.js"></script>
+</head>
+<body>
 <style>
 /* Layout: menu lateral petróleo no computador, navegação inferior no celular; conteúdo em cartões claros, números em destaque */
 :root{--bg:#F8FAFC;--surface:#FFFFFF;--surface2:#F1F5F9;--line:#E3E9F0;--fg:#263238;--muted:#667789;
@@ -136,6 +153,9 @@ input[type=checkbox],input[type=radio]{width:18px;height:18px;min-height:0;paddi
 .tr .tn{flex:1 1 130px;min-width:0;display:flex;flex-direction:column}.tr .tn a{font-weight:600;text-decoration:none;color:var(--fg);overflow-wrap:anywhere}.tr .tn small{color:var(--muted)}
 .sk{height:90px;border-radius:var(--r);background:var(--surface2)}
 @media(prefers-reduced-motion:no-preference){.sk{animation:pl 1.4s ease-in-out infinite}@keyframes pl{50%{opacity:.5}}}
+.authwrap{position:fixed;inset:0;z-index:200;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));overflow:auto}
+.authbox{width:100%;max-width:420px;gap:16px}.authbrand{display:flex;align-items:center;gap:10px;font:600 22px var(--display);color:var(--link)}.authbrand i{width:9px;height:9px;border-radius:50%;background:var(--gold)}
+.authlinks{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}.authlinks button{background:none;border:0;color:var(--link);padding:6px 0;text-decoration:underline;font-size:14px}.authlinks .hint{color:var(--muted)}
 </style>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
 <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 9.5V20h14V9.5M10 20v-6h4v6"/></symbol>
@@ -168,6 +188,118 @@ input[type=checkbox],input[type=radio]{width:18px;height:18px;min-height:0;paddi
 <button class="fab" id="fab" data-act="fab" aria-label="Ações rápidas"><svg class="ic"><use href="#i-plus"/></svg></button>
 <div id="modal-root"></div><div id="confirm-root"></div><div id="toast-root" aria-live="polite"></div>
 <script>
+/* Adaptador de banco: traduz a interface usada pelo app (collection, doc, set, update, delete, get, onSnapshot, orderBy, limit)
+   para o Firestore. Cada conta grava só em users/<uid>/..., e as regras do Firestore impedem o acesso aos dados de outras contas. */
+window.MF_makeAdapter=function(fs,db,uid){
+ var root=['users',uid];
+ var wrapDoc=function(s){return {id:s.id,exists:s.exists(),data:function(){return s.data();}};};
+ var wrapQ=function(s){return {docs:s.docs.map(function(d){return {id:d.id,exists:true,data:function(){return d.data();}};}),size:s.size,empty:s.empty};};
+ function dref(segs){
+  var r=fs.doc.apply(null,[db].concat(root,segs));
+  return {id:segs[segs.length-1],
+   set:function(d){return fs.setDoc(r,d);},
+   update:function(d){return fs.updateDoc(r,d);},
+   delete:function(){return fs.deleteDoc(r);},
+   get:function(){return fs.getDoc(r).then(wrapDoc);},
+   onSnapshot:function(next,err){return fs.onSnapshot(r,function(s){next(wrapDoc(s));},err);}};}
+ function qref(name,cons){
+  cons=cons||[];
+  var col=fs.collection.apply(null,[db].concat(root,[name]));
+  var q=function(){return cons.length?fs.query.apply(null,[col].concat(cons)):col;};
+  return {
+   doc:function(id){return dref([name,id]);},
+   orderBy:function(f,d){return qref(name,cons.concat([fs.orderBy(f,d||'asc')]));},
+   limit:function(n){return qref(name,cons.concat([fs.limit(n)]));},
+   get:function(){return fs.getDocs(q()).then(wrapQ);},
+   onSnapshot:function(next,err){return fs.onSnapshot(q(),function(s){next(wrapQ(s));},err);}};}
+ return {doc:function(p){return dref(p.split('/'));},collection:function(n){return qref(n);}};
+};
+/* Modo independente (fora do Claude): login por e-mail e senha, banco Firestore, download/compartilhamento de arquivos e instalação como app. */
+(function(){
+'use strict';
+var VER='10.14.1',BASE='https://www.gstatic.com/firebasejs/'+VER+'/',LS='mf_firebase_config';
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+var coarse=false;try{coarse=window.matchMedia('(pointer:coarse)').matches;}catch(e){}
+var ios=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+var deferred=null,dbResolve,signOutFn=function(){location.reload();};
+var dbPromise=new Promise(function(r){dbResolve=r;});
+
+/* ---------- arquivos: compartilhar no celular, baixar no computador ---------- */
+function mime(n){var e=(String(n).split('.').pop()||'').toLowerCase();return {pdf:'application/pdf',csv:'text/csv;charset=utf-8',json:'application/json',txt:'text/plain'}[e]||'application/octet-stream';}
+var downloads={save:function(o){
+ var blob=o.data instanceof Blob?o.data:new Blob([o.data],{type:mime(o.filename)}),file=null;
+ try{file=new File([blob],o.filename,{type:mime(o.filename).split(';')[0]});}catch(e){}
+ var viaShare=file&&coarse&&navigator.canShare&&navigator.canShare({files:[file]})?navigator.share({files:[file],title:o.filename}):null;
+ if(viaShare)return viaShare.then(function(){return {status:'saved'};},function(e){if(e&&e.name==='AbortError')throw {code:'declined',message:'Cancelado.'};return plainDownload(blob,o.filename);});
+ return Promise.resolve(plainDownload(blob,o.filename));}};
+function plainDownload(blob,name){var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},4000);return {status:'saved'};}
+
+window.claude={use:function(n){return Promise.resolve(n==='db'?dbPromise:n==='downloads'?downloads:null);}};
+window.__MF_STANDALONE=true;
+
+/* ---------- instalação como app ---------- */
+window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();deferred=e;window.dispatchEvent(new Event('mfx-change'));});
+window.addEventListener('appinstalled',function(){deferred=null;window.dispatchEvent(new Event('mfx-change'));});
+window.MFX={standalone:true,email:'',touch:coarse,ios:ios,
+ installed:function(){try{return window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;}catch(e){return false;}},
+ canPrompt:function(){return !!deferred;},
+ install:function(){if(!deferred)return Promise.resolve(false);deferred.prompt();return deferred.userChoice.then(function(r){deferred=null;return !!r&&r.outcome==='accepted';});},
+ signOut:function(){return signOutFn();}};
+
+/* ---------- telas de configuração e login ---------- */
+var root=document.createElement('div');root.className='authwrap';root.id='auth-root';document.body.appendChild(root);
+function screen(html){root.hidden=false;root.innerHTML='<div class="card authbox"><div class="authbrand"><i></i>MusicFlow</div>'+html+'</div>';}
+function hide(){root.hidden=true;root.innerHTML='';}
+function say(t,ok){var e=document.getElementById('auth-msg');if(e){e.textContent=t||'';e.className=ok?'hint':'err';}}
+var ERR={'auth/invalid-credential':'E-mail ou senha incorretos.','auth/wrong-password':'E-mail ou senha incorretos.','auth/user-not-found':'E-mail ou senha incorretos.','auth/invalid-email':'Esse e-mail não parece válido.','auth/email-already-in-use':'Já existe uma conta com esse e-mail. Use Entrar.','auth/weak-password':'A senha precisa ter pelo menos 6 caracteres.','auth/too-many-requests':'Muitas tentativas. Aguarde um pouco e tente de novo.','auth/network-request-failed':'Sem conexão com a internet.','auth/operation-not-allowed':'O login por e-mail e senha não está ativado no Firebase. Veja o guia FIREBASE.md.','auth/missing-password':'Digite a senha.','auth/unauthorized-domain':'Este endereço não está autorizado no Firebase. Veja o guia FIREBASE.md.','auth/api-key-not-valid':'A chave da configuração do Firebase não é válida.'};
+function errText(e){var c=e&&e.code;return ERR[c]||(c?'Não foi possível concluir ('+c+').':'Algo deu errado. Tente novamente.');}
+
+function fromGlobal(){var c=window.MF_FIREBASE_CONFIG;return c&&c.apiKey&&c.projectId?c:null;}
+function fromStore(){try{var j=JSON.parse(localStorage.getItem(LS)||'null');return j&&j.apiKey&&j.projectId?j:null;}catch(e){return null;}}
+function parseConfig(t){var o={},re=/["']?([A-Za-z]+)["']?\s*:\s*["']([^"']*)["']/g,m;while((m=re.exec(t)))o[m[1]]=m[2];return o;}
+
+function setupScreen(msg){
+ screen('<h1>Conectar o banco de dados</h1><p class="hint">Cole abaixo a configuração do seu projeto Firebase (o trecho que começa com <b>const firebaseConfig</b>). O passo a passo está no guia FIREBASE.md.</p><textarea id="cfg-text" rows="8" placeholder="const firebaseConfig = {\n  apiKey: &quot;...&quot;,\n  projectId: &quot;...&quot;,\n  ...\n};"></textarea><div id="auth-msg" class="err">'+esc(msg||'')+'</div><button class="btn primary" id="cfg-save" type="button">Salvar e continuar</button>');
+ document.getElementById('cfg-save').addEventListener('click',function(){
+  var c=parseConfig(document.getElementById('cfg-text').value);
+  if(!c.apiKey||!c.projectId||!c.appId){say('Não encontrei apiKey, projectId e appId no texto. Cole o bloco inteiro do Firebase.');return;}
+  try{localStorage.setItem(LS,JSON.stringify(c));}catch(e){}
+  start(c);});}
+function loadingScreen(t){screen('<p>'+esc(t||'Carregando…')+'</p>');}
+
+function loginScreen(Au,auth,mode){
+ var isNew=mode==='new';
+ screen('<h1>'+(isNew?'Criar conta':'Entrar')+'</h1><form id="auth-form" novalidate class="wrap" style="gap:14px"><label class="fld"><span>E-mail</span><input id="a-email" type="email" autocomplete="email" inputmode="email" autocapitalize="off"></label><label class="fld"><span>Senha</span><input id="a-pass" type="password" autocomplete="'+(isNew?'new-password':'current-password')+'"></label><div id="auth-msg" class="err"></div><button class="btn primary" type="submit" id="a-go">'+(isNew?'Criar conta':'Entrar')+'</button></form><div class="authlinks"><button type="button" id="a-toggle">'+(isNew?'Já tenho conta':'Criar uma conta')+'</button>'+(isNew?'':'<button type="button" id="a-reset">Esqueci a senha</button>')+'</div><div class="authlinks"><button type="button" id="a-cfg" class="hint">Trocar o banco de dados</button></div>');
+ var f=document.getElementById('auth-form'),em=document.getElementById('a-email'),pw=document.getElementById('a-pass');
+ f.addEventListener('submit',function(ev){ev.preventDefault();var e=em.value.trim(),p=pw.value;if(!e||!p){say('Informe o e-mail e a senha.');return;}
+  var b=document.getElementById('a-go');b.disabled=true;say('');
+  (isNew?Au.createUserWithEmailAndPassword(auth,e,p):Au.signInWithEmailAndPassword(auth,e,p)).catch(function(x){b.disabled=false;say(errText(x));});});
+ document.getElementById('a-toggle').addEventListener('click',function(){loginScreen(Au,auth,isNew?'in':'new');});
+ var rs=document.getElementById('a-reset');if(rs)rs.addEventListener('click',function(){var e=em.value.trim();if(!e){say('Digite seu e-mail acima e toque em Esqueci a senha.');return;}
+  Au.sendPasswordResetEmail(auth,e).then(function(){say('Enviamos um e-mail para '+e+' com o link para criar uma nova senha. Confira também o spam.',true);},function(x){say(errText(x));});});
+ document.getElementById('a-cfg').addEventListener('click',function(){try{localStorage.removeItem(LS);}catch(e){}setupScreen('');});}
+
+var booted=false;
+function start(cfg){
+ loadingScreen('Conectando…');
+ Promise.all([import(BASE+'firebase-app.js'),import(BASE+'firebase-auth.js'),import(BASE+'firebase-firestore.js')]).then(function(m){
+  var A=m[0],Au=m[1],F=m[2],app=A.initializeApp(cfg),auth=Au.getAuth(app),db;
+  try{auth.languageCode='pt-BR';}catch(e){}
+  try{db=F.initializeFirestore(app,{localCache:F.persistentLocalCache({tabManager:F.persistentMultipleTabManager()})});}catch(e){db=F.getFirestore(app);}
+  signOutFn=function(){return Au.signOut(auth).then(function(){location.reload();});};
+  Au.onAuthStateChanged(auth,function(user){
+   if(user){window.MFX.email=user.email||'';hide();if(!booted){booted=true;dbResolve(window.MF_makeAdapter(F,db,user.uid));}}
+   else if(booted){location.reload();}
+   else loginScreen(Au,auth,'in');});
+ }).catch(function(e){
+  screen('<h1>Sem conexão</h1><p class="hint">Não foi possível carregar o Firebase. Verifique a internet e tente de novo. Na primeira vez o aparelho precisa estar online.</p><button class="btn primary" id="a-retry" type="button">Tentar de novo</button><div class="authlinks"><button type="button" id="a-cfg">Trocar o banco de dados</button></div>');
+  document.getElementById('a-retry').addEventListener('click',function(){start(cfg);});
+  document.getElementById('a-cfg').addEventListener('click',function(){try{localStorage.removeItem(LS);}catch(x){}setupScreen('');});
+ });}
+
+var cfg=fromGlobal()||fromStore();
+if(cfg)start(cfg);else setupScreen('');
+})();
 (function(){
 'use strict';
 const $=(s,r=document)=>r.querySelector(s);
@@ -360,6 +492,9 @@ function alertsHTML(list,max=8){if(!list.length)return `<p class="sub">Tudo em d
  return list.slice(0,max).map(a=>`<div class="al ${a.lv}">${ICON(a.lv==='info'?'bell':'alert')}<span>${E(a.txt)}</span>${a.msg?`<button class="btn sm" data-act="msg" data-sid="${a.msg}" data-type="bday">Parabenizar</button>`:`<button class="btn sm" data-act="go" data-to="${a.to}"${a.fin?` data-fintab="${a.fin}"`:''}${a.gen?' data-gen="1"':''}>${a.gen?'Gerar':'Ver'}</button>`}</div>`).join('');}
 
 const stat=(l,v,sub='',c='')=>`<div class="stat ${c}"><small>${l}</small><b>${v}</b>${sub?`<small>${sub}</small>`:''}</div>`;
+function installBanner(){const X=window.MFX;if(!X||!X.touch||X.installed())return '';let d=false;try{d=localStorage.getItem('mf_install_dismissed')==='1';}catch(e){}if(d)return '';
+ const how=X.canPrompt()?`<button class="btn sm primary" data-act="pwa-install">Instalar</button>`:X.ios?`<small>Toque em <b>Compartilhar</b> e depois em <b>Adicionar à Tela de Início</b>.</small>`:`<small>Abra o menu do navegador e toque em <b>Instalar app</b>.</small>`;
+ return `<div class="note"><b>Instale o MusicFlow no seu aparelho</b><div class="tr" style="border:0;padding:6px 0 0">${how}<button class="btn sm ghost" data-act="pwa-dismiss">Agora não</button></div></div>`;}
 function onboarding(){const C=S.settings||{},st=[['Preencher os dados do seu estúdio',!!(C.teacher||C.phone||C.address),'go','Abrir','configuracoes'],['Cadastrar o primeiro aluno',S.students.length>0,'stu-new','Cadastrar'],['Gerar as mensalidades do mês',S.invoices.length>0,'inv-gen','Gerar'],['Agendar as aulas',S.lessons.length>0,'les-new','Agendar']];
  if(st.every(x=>x[1]))return '';const n=st.filter(x=>x[1]).length;
  return `<div class="card"><h2>Primeiros passos <span class="chip info">${n} de 4</span></h2><div>${st.map((x,i)=>`<div class="ob${x[1]?' done':''}"><span class="dot">${x[1]?ICON('check'):i+1}</span><span>${x[0]}</span>${x[1]?'':`<button class="btn sm primary" data-act="${x[2]}"${x[4]?` data-to="${x[4]}"`:''}>${x[3]}</button>`}</div>`).join('')}</div></div>`;}
@@ -377,7 +512,7 @@ function vDashboard(){
   return `<div class="tr"><b class="tm">${l.start}</b><span class="tn"><a href="#aluno-${l.studentId}">${E(nameOf(l.studentId))}</a><small>${E(s?.instrument||'')}${l.modality==='online'?' · Online':''}</small></span>${pc}${a}</div>`;}).join('')||`<p class="sub">Nenhuma aula hoje.${nx?` Próxima: ${BR(nx.date).slice(0,5)} às ${nx.start}, ${E(nameOf(nx.studentId))}.`:''}</p>`;
  const nl=nextLessons(6).map(l=>{const s=S.sById[l.studentId];return `<div class="tr"><b class="tm" style="min-width:96px">${l.date===T?'Hoje':BR(l.date).slice(0,5)} ${l.start}</b><span class="tn"><a href="#aluno-${l.studentId}">${E(nameOf(l.studentId))}</a><small>${E(s?.instrument||'')}</small></span>${payChip(l.studentId)}</div>`;}).join('')||`<p class="sub">Nenhuma aula agendada.</p>`;
  return topbar(greet,E(cap(DIAS[dow(T)]))+', '+BR(T),`<button class="btn primary" data-act="pay">${ICON('plus')}Registrar pagamento</button>`)+
- (demo?`<div class="note warn">Você está vendo dados de exemplo. <button class="btn sm" data-act="demo-clear">Remover exemplos</button></div>`:'')+onboarding()+
+ (demo?`<div class="note warn">Você está vendo dados de exemplo. <button class="btn sm" data-act="demo-clear">Remover exemplos</button></div>`:'')+installBanner()+onboarding()+
  `<div class="card"><h2>Resumo financeiro ${monthBar()}</h2>
  <div class="stats">${stat('A receber',money(ms.bal),'mensalidades do mês','hl')}${stat('Previsto',money(ms.prev),delta(ms.prev,pm.prev).replace(/<\/?small[^>]*>/g,''))}${stat('Recebido',money(ms.recebido),delta(ms.recebido,pm.recebido).replace(/<\/?small[^>]*>/g,''),'ok')}${stat('Vencido',money(ms.venc),'não recebido',ms.venc?'bad':'')}</div>
  <div class="bar" role="img" aria-label="${ms.pct}% recebido"><i style="width:${Math.min(100,ms.pct)}%"></i></div><p class="sub"><b>${ms.pct}%</b> recebido · ${ms.count} mensalidade(s) com competência em ${E(mlabel(ym).toLowerCase())}</p></div>
@@ -588,6 +723,12 @@ function bdays(T,days){return S.students.filter(s=>!s.archived&&s.status!=='inat
 /* ---------- configurações ---------- */
 const TZS=['America/Sao_Paulo','America/Manaus','America/Fortaleza','America/Bahia','America/Cuiaba','America/Rio_Branco','America/Noronha'];
 const planRow=p=>`<div class="frow prow" data-plan="${E(p.id)}">${fld('Nome do plano',`<input data-k="n" value="${E(p.name)}">`)}${fld('Tipo',`<select data-k="t">${[['mensal','Mensal'],['pacote','Pacote de aulas'],['avulsa','Aula avulsa']].map(o=>`<option value="${o[0]}"${o[0]===p.type?' selected':''}>${o[1]}</option>`).join('')}</select>`)}${fld('Valor (R$)',`<input data-k="v" inputmode="decimal" value="${E(cents2in(p.value))}" placeholder="0,00">`)}<button type="button" class="btn sm danger" data-act="plan-del" style="align-self:end">Remover</button></div>`;
+function installHelp(){const X=window.MFX;if(!X)return '';if(X.installed())return `<p class="hint">O MusicFlow já está instalado neste aparelho.</p>`;
+ if(!X.touch)return `<p class="hint">Para instalar, abra este endereço no navegador do celular ou do tablet.</p>`;
+ if(X.canPrompt())return `<div class="mf" style="justify-content:flex-start"><button type="button" class="btn primary" data-act="pwa-install">Instalar no aparelho</button></div>`;
+ if(X.ios)return `<p class="hint">No iPhone ou iPad, abra no Safari, toque em <b>Compartilhar</b> e depois em <b>Adicionar à Tela de Início</b>.</p>`;
+ return `<p class="hint">No Android, abra o menu do navegador (três pontinhos) e toque em <b>Instalar app</b> ou <b>Adicionar à tela inicial</b>.</p>`;}
+function accountCard(){const X=window.MFX;if(!X)return '';return `<div class="card"><h2>Conta e aplicativo</h2><p>Conectado como <b>${E(X.email)}</b></p>${installHelp()}<div class="mf" style="justify-content:flex-start"><button type="button" class="btn" data-act="sign-out">Sair da conta</button></div></div>`;}
 function vConfig(){const C=cfg(),f=(id,l,v,t='text',x='')=>fld(l,`<input id="c-${id}" type="${t}" value="${E(v)}"${x}>`);
  return topbar('Configurações','Preferências e regras do seu estúdio',`<button class="btn primary" data-act="cfg-save">Salvar configurações</button>`)+
  `<div id="cfgform" class="wrap">
@@ -599,7 +740,7 @@ function vConfig(){const C=cfg(),f=(id,l,v,t='text',x='')=>fld(l,`<input id="c-$
  <div class="card"><h2>Planos e valores <button type="button" class="btn sm" data-act="plan-add">${ICON('plus')}Plano</button></h2><div id="plans" class="wrap" style="gap:10px">${C.plans.map(planRow).join('')}</div><p class="hint">Cada aluno pode ter valor, vencimento e frequência próprios no cadastro.</p></div>
  <div class="card"><h2>Mensagens padrão</h2><p class="hint">Use [nome], [mês], [data], [valor] e [horário].</p>${[['pay','Lembrete de pagamento'],['paid','Confirmação de pagamento'],['lesson','Lembrete de aula'],['makeup','Aviso de reposição'],['bday','Parabéns de aniversário']].map(([k,l])=>fld(l,`<textarea id="c-tpl-${k}" rows="3">${E(C.tpl[k])}</textarea>`)).join('')}</div>
  <div class="card"><h2>Notificações</h2><div class="chk" id="c-notif">${[['vencimentos','Vencimentos próximos'],['atrasos','Pagamentos atrasados'],['aulas','Aulas próximas'],['reposicoes','Reposições pendentes'],['compromissos','Compromissos importantes'],['aniversarios','Aniversariantes da semana']].map(([k,l])=>`<label><input type="checkbox" value="${k}"${C.notif[k]?' checked':''}>${l}</label>`).join('')}</div></div>
- <div class="card"><h2>Backup e dados</h2><p class="hint">Os dados ficam salvos na sua conta do Claude, protegidos pelo seu login. Baixe uma cópia sempre que quiser.</p><div class="mf" style="justify-content:flex-start"><button type="button" class="btn" data-act="backup">${ICON('download')}Exportar backup (JSON)</button><label class="btn">Restaurar backup<input type="file" accept="application/json,.json" data-import="1" hidden></label>${S.students.some(s=>s.demo)?`<button type="button" class="btn danger" data-act="demo-clear">Remover dados de exemplo</button>`:''}</div></div>
+ ${accountCard()}<div class="card"><h2>Backup e dados</h2><p class="hint">${window.MFX?'Os dados ficam salvos na sua conta, protegidos pelo seu login.':'Os dados ficam salvos na sua conta do Claude, protegidos pelo seu login.'} Baixe uma cópia sempre que quiser.</p><div class="mf" style="justify-content:flex-start"><button type="button" class="btn" data-act="backup">${ICON('download')}Exportar backup (JSON)</button><label class="btn">Restaurar backup<input type="file" accept="application/json,.json" data-import="1" hidden></label>${S.students.some(s=>s.demo)?`<button type="button" class="btn danger" data-act="demo-clear">Remover dados de exemplo</button>`:''}</div></div>
  </div>`;}
 
 /* ---------- formulários: alunos ---------- */
@@ -836,7 +977,7 @@ const A={
  'cfg-save'(){saveCfg().catch(e=>toast(errMsg(e),'bad'));},
  'plan-add'(){$('#plans').insertAdjacentHTML('beforeend',planRow({id:uid(),name:'',type:'mensal',value:0}));S.dirtyCfg=true;},
  'plan-del'(el){el.closest('.prow').remove();S.dirtyCfg=true;},
- backup(){backup();},'demo-load'(){loadDemo().catch(e=>toast(errMsg(e),'bad'));},'demo-clear'(){clearDemo().catch(e=>toast(errMsg(e),'bad'));},
+ backup(){backup();},'pwa-install'(){return window.MFX.install().then(ok=>{toast(ok?'App instalado.':'Instalação cancelada.');render();});},'pwa-dismiss'(){try{localStorage.setItem('mf_install_dismissed','1');}catch(e){}render();},'sign-out'(){window.MFX.signOut();},'demo-load'(){loadDemo().catch(e=>toast(errMsg(e),'bad'));},'demo-clear'(){clearDemo().catch(e=>toast(errMsg(e),'bad'));},
  copy(){const t=$('#m-text');t.select();(navigator.clipboard?navigator.clipboard.writeText(t.value):Promise.reject()).then(()=>toast('Texto copiado.')).catch(()=>toast('Selecione o texto e copie manualmente.'));},
  'qa-presenca'(){todayPick('presenca');},'qa-falta'(){todayPick('falta');},
  'inv-gen-month'(){}
@@ -849,6 +990,7 @@ document.addEventListener('change',async e=>{const t=e.target,f=t.files&&t.files
  if(t.dataset.img){try{const url=await resizeImg(f,t.dataset.img==='logo'?160:192,t.dataset.img==='logo'?'image/png':'image/jpeg',.82),h=$('#'+(t.dataset.img==='logo'?'c-logo':'m-photo'));h.value=url;S.dirtyCfg=S.dirtyCfg||t.dataset.img==='logo';toast('Imagem pronta. Salve para aplicar.');}catch(err){toast('Não foi possível ler a imagem.','bad');}}
  else if(t.dataset.import){t.value='';importBackup(f).catch(err=>toast(errMsg(err),'bad'));}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){if($('#confirm-root').innerHTML)A['cf-no']();else closeModal();}});
+window.addEventListener('mfx-change',()=>{if(S.ready)render();});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.ready){recompute();render();}});
 window.addEventListener('hashchange',()=>{const old=S.route;S.route=parseRoute();if(S.route.name==='aluno'&&!S.keepTab&&(old.name!=='aluno'||old.id!==S.route.id))S.ui.tab='visao';S.keepTab=false;S.dirtyCfg=false;closeModal();render();window.scrollTo(0,0);});
 async function boot(){S.route=parseRoute();render();const c=window.claude;if(!c||!c.use){S.nodb=true;render();return;}
@@ -857,3 +999,5 @@ window.MF={extenso,makeReceiptPDF,bdayNext,bdays,S,A,invInfo,invFinal,monthStats
 boot();
 })();
 </script>
+<script>if('serviceWorker' in navigator&&location.protocol!=='file:'){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}</script>
+</body></html>

@@ -64,7 +64,7 @@ const A={
  'cfg-save'(){saveCfg().catch(e=>toast(errMsg(e),'bad'));},
  'plan-add'(){$('#plans').insertAdjacentHTML('beforeend',planRow({id:uid(),name:'',type:'mensal',value:0}));S.dirtyCfg=true;},
  'plan-del'(el){el.closest('.prow').remove();S.dirtyCfg=true;},
- backup(){backup();},'demo-load'(){loadDemo().catch(e=>toast(errMsg(e),'bad'));},'demo-clear'(){clearDemo().catch(e=>toast(errMsg(e),'bad'));},
+ backup(){backup();},'pwa-install'(){return window.MFX.install().then(ok=>{toast(ok?'App instalado.':'Instalação cancelada.');render();});},'pwa-dismiss'(){try{localStorage.setItem('mf_install_dismissed','1');}catch(e){}render();},'sign-out'(){window.MFX.signOut();},'demo-load'(){loadDemo().catch(e=>toast(errMsg(e),'bad'));},'demo-clear'(){clearDemo().catch(e=>toast(errMsg(e),'bad'));},
  copy(){const t=$('#m-text');t.select();(navigator.clipboard?navigator.clipboard.writeText(t.value):Promise.reject()).then(()=>toast('Texto copiado.')).catch(()=>toast('Selecione o texto e copie manualmente.'));},
  'qa-presenca'(){todayPick('presenca');},'qa-falta'(){todayPick('falta');},
  'inv-gen-month'(){}
@@ -77,6 +77,7 @@ document.addEventListener('change',async e=>{const t=e.target,f=t.files&&t.files
  if(t.dataset.img){try{const url=await resizeImg(f,t.dataset.img==='logo'?160:192,t.dataset.img==='logo'?'image/png':'image/jpeg',.82),h=$('#'+(t.dataset.img==='logo'?'c-logo':'m-photo'));h.value=url;S.dirtyCfg=S.dirtyCfg||t.dataset.img==='logo';toast('Imagem pronta. Salve para aplicar.');}catch(err){toast('Não foi possível ler a imagem.','bad');}}
  else if(t.dataset.import){t.value='';importBackup(f).catch(err=>toast(errMsg(err),'bad'));}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){if($('#confirm-root').innerHTML)A['cf-no']();else closeModal();}});
+window.addEventListener('mfx-change',()=>{if(S.ready)render();});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.ready){recompute();render();}});
 window.addEventListener('hashchange',()=>{const old=S.route;S.route=parseRoute();if(S.route.name==='aluno'&&!S.keepTab&&(old.name!=='aluno'||old.id!==S.route.id))S.ui.tab='visao';S.keepTab=false;S.dirtyCfg=false;closeModal();render();window.scrollTo(0,0);});
 async function boot(){S.route=parseRoute();render();const c=window.claude;if(!c||!c.use){S.nodb=true;render();return;}
