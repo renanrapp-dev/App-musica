@@ -66,7 +66,7 @@ const A={
  async 'evo-del'(el){if(!await ask({title:'Excluir registro',msg:'Excluir este registro pedagógico?',ok:'Excluir',danger:true}))return;await del('progress',el.dataset.id);toast('Registro excluído.');},
  'goal-st'(el){upd('goals',el.dataset.id,{status:el.dataset.st,doneAt:el.dataset.st==='concluida'?S.today:''}).catch(e=>toast(errMsg(e),'bad'));},
  reltab(el){S.ui.relTab=el.dataset.t;render();},exp(el){exportReport(el.dataset.k);},receipt(el){return receipt(el.dataset.id);},
- 'pal'(el){const k=el.dataset.p;S.settings={...(S.settings||{}),palette:k};applyPal();document.querySelectorAll('#pals .pal').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.p===k)));put('settings','main',S.settings).then(()=>toast('Cores atualizadas.')).catch(e=>toast(errMsg(e),'bad'));},'cfg-save'(){saveCfg().catch(e=>toast(errMsg(e),'bad'));},
+ 'cfg-save'(){saveCfg().catch(e=>toast(errMsg(e),'bad'));},
  'plan-add'(){$('#plans').insertAdjacentHTML('beforeend',planRow({id:uid(),name:'',type:'mensal',value:0}));S.dirtyCfg=true;},
  'plan-del'(el){el.closest('.prow').remove();S.dirtyCfg=true;},
  backup(){backup();},'pwa-install'(){return window.MFX.install().then(ok=>{toast(ok?'App instalado.':'Instalação cancelada.');render();});},'pwa-dismiss'(){try{localStorage.setItem('mf_install_dismissed','1');}catch(e){}render();},'demo-load'(){loadDemo().catch(e=>toast(errMsg(e),'bad'));},'wipe-all'(){wipeAll().catch(e=>toast(errMsg(e),'bad'));},'demo-clear'(){clearDemo().catch(e=>toast(errMsg(e),'bad'));},
