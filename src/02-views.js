@@ -4,7 +4,7 @@ const NAV=[['dashboard','Início','home'],['alunos','Alunos','users'],['financei
 const ROUTES=NAV.map(n=>n[0]);
 function parseRoute(){const h=location.hash.slice(1);if(h.startsWith('aluno-'))return {name:'aluno',id:h.slice(6)};return {name:ROUTES.includes(h)?h:'dashboard',id:null};}
 function navTo(h){if(location.hash.slice(1)===h)render();else location.hash=h;}
-function renderChrome(){try{$('#fab').hidden=S.route.name!=='dashboard';}catch(e){}const cur=S.route.name==='aluno'?'alunos':S.route.name,C=cfg();
+function renderChrome(){try{applyPal();}catch(e){}try{$('#fab').hidden=S.route.name!=='dashboard';}catch(e){}const cur=S.route.name==='aluno'?'alunos':S.route.name,C=cfg();
  $('#brand').innerHTML=(C.logo?`<img src="${E(C.logo)}" alt="">`:'')+`<span>${E(C.studio||'MusicFlow')}</span><i></i>`;
  $('#side-nav').innerHTML=NAV.map(n=>`<a href="#${n[0]}"${n[0]===cur?' aria-current="page"':''}>${ICON(n[2])}${n[1]}</a>`).join('');
  const moreOn=['frequencia','evolucao','relatorios','configuracoes'].includes(cur);

@@ -48,6 +48,8 @@ const S={ready:false,nodb:false,failed:false,slow:false,settings:null,students:[
  sById:{},invBy:{},paidBy:{},info:{},today:'',month:'',route:{name:'dashboard',id:null},dirtyCfg:false,
  ui:{tab:'visao',finTab:'receber',agMode:'week',agDate:'',relTab:'fin'},
  f:{alunos:{q:'',inst:'',status:'',day:'',fin:'',sort:'name',arch:false},fin:{month:'cur',student:'',status:'',method:'',from:'',to:'',q:'',pm:'cur'},freq:{period:'month'},rel:{from:'',to:''}}};
+const PALS=[['petroleo','Petróleo e dourado','Clássico e sereno (atual)',['#24445C','#8BA99B','#C5A46D']],['vinho','Vinho e champanhe','Elegante e acolhedor',['#5B2A3C','#B08D95','#C8A97E']],['musgo','Verde-musgo e âmbar','Natural e calmo',['#2F5D50','#9DB8A7','#D08C4A']],['indigo','Índigo e pêssego','Moderno e suave',['#373B73','#9AA0CC','#E5A27F']]];
+function applyPal(){const k=(S.settings&&S.settings.palette)||'petroleo',p=PALS.find(x=>x[0]===k)||PALS[0];if(k==='petroleo')delete document.documentElement.dataset.pal;else document.documentElement.dataset.pal=p[0];const m=document.querySelector('meta[name=theme-color]');if(m)m.setAttribute('content',p[3][0]);}
 function cfg(){const s=S.settings||{};return {...DEF,...s,tpl:{...DEF.tpl,...(s.tpl||{})},notif:{...DEF.notif,...(s.notif||{})},plans:s.plans&&s.plans.length?s.plans:DEF.plans,methods:s.methods&&s.methods.length?s.methods:DEF.methods};}
 S.today=todayStr();S.month=S.today.slice(0,7);S.ui.agDate=S.today;S.f.rel={from:addMonths(S.month,-5),to:S.month};
 
