@@ -34,7 +34,7 @@ function toCents(v){if(typeof v==='number')return Math.round(v*100);let s=String
  const n=parseFloat(s);return isFinite(n)?Math.round(n*100):0;}
 const ageOf=(b,t)=>{if(!b)return null;const a=pd(b),n=pd(t);let y=n.getUTCFullYear()-a.getUTCFullYear();if(n.getUTCMonth()<a.getUTCMonth()||(n.getUTCMonth()===a.getUTCMonth()&&n.getUTCDate()<a.getUTCDate()))y--;return y;};
 
-const DEF={teacher:'',studio:'MusicFlow',phone:'',whatsapp:'',email:'',address:'',tz:'America/Sao_Paulo',duration:60,dueDay:5,
+const DEF={theme:'auto',practiceGoal:90,lastBackupAt:'',teacher:'',studio:'MusicFlow',phone:'',whatsapp:'',email:'',address:'',tz:'America/Sao_Paulo',duration:60,dueDay:5,
  hours:'Seg a Sex, 08:00 às 20:00',methods:['Pix','Dinheiro','Transferência bancária','Cartão','Outros'],
  policy:'Cancelamentos com pelo menos 24 horas de antecedência podem ser repostos. Faltas sem aviso não geram reposição.',
  plans:[{id:'mensal',name:'Mensalidade',type:'mensal',value:0},{id:'pacote',name:'Pacote de aulas',type:'pacote',value:0},{id:'avulsa',name:'Aula avulsa',type:'avulsa',value:0}],
@@ -42,11 +42,11 @@ const DEF={teacher:'',studio:'MusicFlow',phone:'',whatsapp:'',email:'',address:'
  paid:'Olá, [nome]! Recebi o pagamento da mensalidade de [mês]. Obrigado! Seu pagamento está confirmado.',
  lesson:'Olá, [nome]! Passando para lembrar que nossa próxima aula de música será no dia [data], às [horário]. Até lá!',
  makeup:'Olá, [nome]! Temos uma reposição pendente referente à aula do dia [data]. Vamos combinar um novo horário?',
- bday:'Olá, [nome]! Feliz aniversário! Desejo muita saúde, alegria e muita música neste novo ano. Um abraço!'},
+ bday:'Olá, [nome]! Feliz aniversário! Desejo muita saúde, alegria e muita música neste novo ano. Um abraço!',summary:'Olá, [nome]! Resumo da nossa aula: [conteúdo]. Para praticar: [tarefa]. Bons estudos!'},
  notif:{vencimentos:true,atrasos:true,aulas:true,reposicoes:true,compromissos:true,aniversarios:true}};
-const S={ready:false,nodb:false,failed:false,slow:false,settings:null,students:[],invoices:[],payments:[],lessons:[],progress:[],goals:[],audit:[],
+const S={ready:false,nodb:false,failed:false,slow:false,settings:null,students:[],invoices:[],payments:[],lessons:[],progress:[],goals:[],practice:[],audit:[],
  sById:{},invBy:{},paidBy:{},info:{},today:'',month:'',route:{name:'dashboard',id:null},dirtyCfg:false,
- ui:{tab:'visao',finTab:'receber',agMode:'week',agDate:'',relTab:'fin'},
+ ui:{tab:'visao',finTab:'receber',agMode:'week',agDate:'',relTab:'fin',bpm:84,beats:4,sub:1,root:60,scale:'maior',chord:'maior',toolStudent:''},
  f:{alunos:{q:'',inst:'',status:'',day:'',fin:'',sort:'name',arch:false},fin:{month:'cur',student:'',status:'',method:'',from:'',to:'',q:'',pm:'cur'},freq:{period:'month'},rel:{from:'',to:''}}};
 function cfg(){const s=S.settings||{};return {...DEF,...s,tpl:{...DEF.tpl,...(s.tpl||{})},notif:{...DEF.notif,...(s.notif||{})},plans:s.plans&&s.plans.length?s.plans:DEF.plans,methods:s.methods&&s.methods.length?s.methods:DEF.methods};}
 S.today=todayStr();S.month=S.today.slice(0,7);S.ui.agDate=S.today;S.f.rel={from:addMonths(S.month,-5),to:S.month};
@@ -57,7 +57,12 @@ function invInfo(i,paid,today){const f=invFinal(i);let st;
  if(i.cancelled)st='cancelada';else if(f<=0||paid>=f)st='paga';else if(paid>0)st='parcial';else st=i.due<today?'vencida':'avencer';
  const bal=i.cancelled?0:Math.max(0,f-paid),overdue=!i.cancelled&&bal>0&&i.due<today;
  return {final:f,paid,bal,status:st,overdue,days:overdue?diffDays(today,i.due):0,credit:Math.max(0,paid-f)};}
-function recompute(){TZ=cfg().tz||TZ;S.today=todayStr();S.sById={};S.invBy={};S.paidBy={};S.info={};
+function normalizeData(){const okDate=x=>/^\d{4}-\d{2}-\d{2}$/.test(x||'');
+ for(const s of S.students){s.name=String(s.name||'Aluno');if(!STATUS_ALUNO[s.status])s.status='ativo';s.days=Array.isArray(s.days)?s.days:[];}
+ for(const l of S.lessons){if(!LESCHIP[l.status])l.status='agendada';if(!okDate(l.date))l.date=S.today;l.start=/^\d{2}:\d{2}$/.test(l.start||'')?l.start:'00:00';l.end=/^\d{2}:\d{2}$/.test(l.end||'')?l.end:addMin(l.start,l.duration||60);}
+ for(const g of S.goals)if(!['andamento','concluida','cancelada'].includes(g.status))g.status='andamento';
+ for(const i of S.invoices){if(!/^\d{4}-\d{2}$/.test(i.competence||''))i.competence=S.month;if(!okDate(i.due))i.due=dueFor(i.competence,5);}}
+function recompute(){TZ=cfg().tz||TZ;S.today=todayStr();normalizeData();S.sById={};S.invBy={};S.paidBy={};S.info={};
  for(const s of S.students)S.sById[s.id]=s;
  for(const p of S.payments)if(!p.voided)S.paidBy[p.invoiceId]=(S.paidBy[p.invoiceId]||0)+p.amount;
  for(const i of S.invoices){S.info[i.id]=invInfo(i,S.paidBy[i.id]||0,S.today);(S.invBy[i.studentId]=S.invBy[i.studentId]||[]).push(i);}}
@@ -82,6 +87,10 @@ const nameOf=id=>S.sById[id]?.name||'Aluno removido';
 const isIncomplete=s=>{if(s.archived)return false;const a=ageOf(s.birth,S.today);
  return (!s.phone&&!s.whatsapp)||!s.instrument||(['ativo','inadimplente'].includes(s.status)&&s.planType==='mensal'&&!s.monthlyValue)||(a!==null&&a<18&&!s.guardianName);};
 function nextLessons(n){const now=nowHM();return S.lessons.filter(l=>l.status==='agendada'&&(l.date>S.today||(l.date===S.today&&l.end>=now))).sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start)).slice(0,n);}
+const MC=window.MusicCore;
+const practiceOf=sid=>S.practice.filter(r=>!sid||r.studentId===sid);
+const practiceStats=(sid,goal)=>MC.practiceStats(practiceOf(sid),S.today,goal??cfg().practiceGoal);
+const lastProgress=sid=>S.progress.filter(p=>p.studentId===sid&&p.type!=='obs').sort((a,b)=>b.date.localeCompare(a.date)||(b.createdAt||0)-(a.createdAt||0))[0];
 function buildAlerts(){const out=[],T=S.today,t7=addDays(T,7),sum=(a,f)=>a.reduce((s,i)=>s+f(i),0);
  const open=S.invoices.filter(i=>!i.cancelled&&S.info[i.id].bal>0),bal=i=>S.info[i.id].bal;
  const over=open.filter(i=>S.info[i.id].overdue);
@@ -92,7 +101,7 @@ function buildAlerts(){const out=[],T=S.today,t7=addDays(T,7),sum=(a,f)=>a.reduc
  if(mu.length)out.push({k:'atrasos',lv:'bad',txt:`Mais de uma mensalidade em aberto: ${mu.slice(0,3).map(nameOf).join(', ')}${mu.length>3?' e outros':''}`,to:'financeiro',fin:'receber'});
  const act=S.students.filter(s=>!s.archived&&['ativo','experimental','inadimplente'].includes(s.status));
  const nl=act.filter(s=>!S.lessons.some(l=>l.studentId===s.id&&l.status==='agendada'&&l.date>=T));
- if(nl.length)out.push({k:'compromissos',lv:'warn',txt:`${nl.length} aluno(s) sem aulas agendadas: ${nl.slice(0,3).map(s=>s.name).join(', ')}${nl.length>3?' e outros':''}`,to:'agenda'});
+ if(nl.length)out.push({k:'compromissos',lv:'warn',txt:`${nl.length} aluno(s) sem aulas agendadas: ${nl.slice(0,3).map(s=>s.name).join(', ')}${nl.length>3?' e outros':''}`,to:'agenda',extra:' data-agmode="list"'});
  const pm=S.lessons.filter(isPendMk);if(pm.length)out.push({k:'reposicoes',lv:'warn',txt:`${pm.length} reposição(ões) pendente(s) para reagendar`,to:'frequencia'});
  const um=S.lessons.filter(l=>l.status==='agendada'&&l.date<T);if(um.length)out.push({k:'compromissos',lv:'warn',txt:`${um.length} aula(s) passada(s) sem registro de presença`,to:'frequencia'});
  const inc=S.students.filter(isIncomplete);if(inc.length)out.push({k:'compromissos',lv:'info',txt:`${inc.length} aluno(s) com cadastro incompleto: ${inc.slice(0,3).map(s=>s.name).join(', ')}${inc.length>3?' e outros':''}`,to:'alunos'});
@@ -117,21 +126,32 @@ const initials=n=>(n||'?').trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').
 const avatar=(s,sz=38)=>s&&s.photo?`<img class="av" style="width:${sz}px;height:${sz}px" src="${E(s.photo)}" alt="">`:`<span class="av" style="width:${sz}px;height:${sz}px">${E(initials(s&&s.name))}</span>`;
 const first=n=>(n||'').trim().split(/\s+/)[0];
 const waLink=(ph,text)=>{let d=String(ph||'').replace(/\D/g,'');if(d&&d.length<=11&&!d.startsWith('55'))d='55'+d;return `https://wa.me/${d}?text=${encodeURIComponent(text)}`;};
-const fillTpl=(t,v)=>t.replace(/\[nome\]/g,v.nome||'').replace(/\[mês\]/g,v.mes||'').replace(/\[data\]/g,v.data||'').replace(/\[valor\]/g,v.valor||'').replace(/\[horário\]/g,v.hora||'');
+const fillTpl=(t,v)=>t.replace(/\[nome\]/g,v.nome||'').replace(/\[mês\]/g,v.mes||'').replace(/\[data\]/g,v.data||'').replace(/\[valor\]/g,v.valor||'').replace(/\[horário\]/g,v.hora||'').replace(/\[conteúdo\]/g,v.conteudo||'').replace(/\[tarefa\]/g,v.tarefa||'');
 const errMsg=e=>e&&e.code==='quota_exceeded'?'Limite de armazenamento atingido. Remova registros antigos.':e&&e.code==='invalid_argument'?'Sem permissão para gravar neste app.':(e&&e.message)||'Algo deu errado. Tente novamente.';
 
 let M=null,CF=null;
 function toast(t,kind='',o={}){const r=$('#toast-root'),el=document.createElement('div');el.className='toast '+kind;el.innerHTML=`<span>${E(t)}</span>`;
  if(o.label){const b=document.createElement(o.href?'a':'button');b.textContent=o.label;if(o.href){b.href=o.href;b.target='_blank';b.rel='noopener';}b.addEventListener('click',()=>{if(o.fn)o.fn();el.remove();});el.appendChild(b);}
  r.appendChild(el);setTimeout(()=>el.remove(),o.label?9000:3800);}
-function closeModal(){$('#modal-root').innerHTML='';M=null;}
-function modal({title,html,wide,onOpen,submit}){closeModal();
- $('#modal-root').innerHTML=`<div class="ov" data-act="ovclick"><div class="md${wide?' wide':''}" role="dialog" aria-modal="true" aria-label="${E(title)}"><div class="mhd"><h2>${E(title)}</h2><button type="button" class="icon" data-act="close" aria-label="Fechar">${ICON('x')}</button></div><form id="mform" novalidate><div class="mb">${html}</div></form></div></div>`;
+let modalReturnFocus=null,modalHistory=false;
+function closeModal(fromPop){const had=!!M;if(fromPop)modalHistory=false;$('#modal-root').innerHTML='';M=null;stopMetronome();
+ if(had&&modalHistory&&!fromPop){modalHistory=false;try{history.back();}catch(e){}}
+ if(had&&modalReturnFocus&&document.contains(modalReturnFocus))try{modalReturnFocus.focus({preventScroll:true});}catch(e){}modalReturnFocus=null;}
+window.addEventListener('popstate',()=>{if(M){modalHistory=false;closeModal(true);}});
+function modal({title,html,wide,onOpen,submit}){const swapping=!!M;if(M)closeModal(true);else modalReturnFocus=document.activeElement;
+ if(!swapping||!modalHistory){try{history.pushState({mfModal:1},'');modalHistory=true;}catch(e){}}
+ $('#modal-root').innerHTML=`<div class="ov" data-act="ovclick"><div class="md${wide?' wide':''}" role="dialog" aria-modal="true" aria-label="${E(title)}"><div class="mhd"><span class="grab" aria-hidden="true"></span><h2>${E(title)}</h2><button type="button" class="icon" data-act="close" aria-label="Fechar">${ICON('x')}</button></div><form id="mform" novalidate><div class="mb">${html}</div></form></div></div>`;
  M={submit,busy:false,force:false};const f=$('#mform');
+ f.addEventListener('input',()=>{if(M)M.force=false;const w=$('#warn');if(w)w.hidden=true;});
  f.addEventListener('submit',async ev=>{ev.preventDefault();if(!M||M.busy||!M.submit)return;const cur=M;cur.busy=true;try{await cur.submit(f);}catch(err){toast(errMsg(err),'bad');}finally{cur.busy=false;}});
+ const md=f.closest('.md'),hd=md&&md.querySelector('.mhd');
+ if(hd&&window.PointerEvent){let y0=null,dy=0;hd.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;y0=e.clientY;dy=0;hd.setPointerCapture(e.pointerId);});
+  hd.addEventListener('pointermove',e=>{if(y0===null)return;dy=Math.max(0,e.clientY-y0);md.style.transform=`translateY(${dy}px)`;});
+  hd.addEventListener('pointerup',()=>{md.style.transform='';if(dy>90)closeModal();y0=null;dy=0;});}
+ f.addEventListener('keydown',e=>{if(e.key!=='Tab')return;const els=[...f.querySelectorAll('button,input,select,textarea,a[href]')].filter(x=>!x.disabled&&x.offsetParent!==null);if(!els.length)return;const first=els[0],last=els[els.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}});
  if(onOpen)onOpen(f);const fi=f.querySelector('input:not([type=hidden]),select,textarea');if(fi&&!wide)try{fi.focus({preventScroll:true});}catch(e){}return f;}
 const foot=(l='Salvar',x='')=>`<div class="mf">${x}<button type="button" class="btn" data-act="close">Cancelar</button><button class="btn primary" id="subbtn" type="submit">${E(l)}</button></div>`;
-function ask({title,msg,ok='Confirmar',danger=false}){return new Promise(res=>{CF=res;$('#confirm-root').innerHTML=`<div class="ov top"><div class="md" role="alertdialog" aria-modal="true"><div class="mhd"><h2>${E(title)}</h2></div><div class="mb"><p>${msg}</p><div class="mf"><button class="btn" data-act="cf-no">Cancelar</button><button class="btn ${danger?'danger':'primary'}" data-act="cf-yes">${E(ok)}</button></div></div></div></div>`;});}
+function ask({title,msg,ok='Confirmar',danger=false}){return new Promise(res=>{CF=res;$('#confirm-root').innerHTML=`<div class="ov top"><div class="md" role="alertdialog" aria-modal="true"><div class="mhd"><span class="grab" aria-hidden="true"></span><h2>${E(title)}</h2></div><div class="mb"><p>${msg}</p><div class="mf"><button class="btn" data-act="cf-no">Cancelar</button><button class="btn ${danger?'danger':'primary'}" data-act="cf-yes">${E(ok)}</button></div></div></div></div>`;});}
 function warnBox(html,btn){const w=$('#warn');if(w){w.innerHTML=html;w.hidden=false;}if(btn){const b=$('#subbtn');if(b)b.textContent=btn;}if(M)M.force=true;}
 
 /* ---------- dados ---------- */
@@ -141,12 +161,12 @@ async function put(c,id,d){if(!DB)throw new Error('Banco de dados indisponível.
 async function upd(c,id,d){if(!DB)throw new Error('Banco de dados indisponível.');await DB.collection(c).doc(id).update(clean(d));}
 async function del(c,id){if(!DB)throw new Error('Banco de dados indisponível.');await DB.collection(c).doc(id).delete();}
 async function logA(action,detail,sid){try{await put('audit',uid(),{ts:Date.now(),date:S.today,action,detail,studentId:sid||null});}catch(e){}}
-const COLS=['students','invoices','payments','lessons','progress','goals','audit'];
+const COLS=['students','invoices','payments','lessons','progress','goals','practice','audit'];
 function subscribe(){const got=new Set(),total=COLS.length+1;
  const tm=setTimeout(()=>{if(!S.ready){S.slow=true;render();}},10000);
  const done=k=>{got.add(k);if(got.size>=total&&!S.ready){S.ready=true;clearTimeout(tm);}if(S.ready){recompute();schedule();}};
  const fail=()=>{S.failed=true;render();};
- for(const c of COLS){const ref=c==='audit'?DB.collection(c).orderBy('ts','desc').limit(300):DB.collection(c);
+ for(const c of COLS){const ref=c==='audit'?DB.collection(c).orderBy('ts','desc'):DB.collection(c);
   ref.onSnapshot(sn=>{S[c]=sn.docs.map(d=>({id:d.id,...d.data()}));done(c);},fail);}
  DB.doc('settings/main').onSnapshot(sn=>{S.settings=sn.exists?sn.data():{};done('settings');},fail);}
 let rq=false;const raf=window.requestAnimationFrame?f=>window.requestAnimationFrame(f):f=>setTimeout(f,16);

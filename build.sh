@@ -4,7 +4,7 @@
 #  dist/musicflow-claude.html     versão para rodar dentro do Claude (usa o banco do próprio Claude)
 set -e
 cd "$(dirname "$0")"
-APP=$(cat src/0[1-7]-*.js)
+APP=$(cat src/00a-music-core.js src/0[1-7]-*.js)
 mkdir -p dist
 { cat src/artifact-head.html src/00-style.html; echo '<script>'; echo "$APP"; echo '</script>'; } > dist/musicflow-claude.html
 {

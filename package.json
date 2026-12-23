@@ -1,0 +1,14 @@
+{
+  "description": "Gestão de alunos, aulas e mensalidades para professores de música.",
+  "name": "musicflow",
+  "private": true,
+  "scripts": {
+    "build": "./build.sh",
+    "check": "npm run build && npm test",
+    "test": "node --test core.test.js nav.test.js"
+  },
+  "version": "2.0.0",
+  "devDependencies": {
+    "jsdom": "^31.3.0"
+  }
+}
