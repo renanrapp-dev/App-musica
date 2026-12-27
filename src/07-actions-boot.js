@@ -101,7 +101,7 @@ const A={
  'practice-new'(el){practiceModal(el.dataset.sid);},'practice-min'(el){const i=$('#m-minutes');if(i)i.value=el.dataset.m;},
  async 'practice-del'(el){const r=S.practice.find(x=>x.id===el.dataset.id);if(!r)return;await del('practice',r.id);toast('Prática excluída.','',{label:'Desfazer',fn:()=>{const{id,...rest}=r;put('practice',id,rest).catch(e=>toast(errMsg(e),'bad'));}});},
  'skills-edit'(el){skillsModal(el.dataset.sid);},'agenda-ics'(){exportAgendaICS();},'notif-enable'(){return enableLocalNotifs();},
- 'go-tools'(){navFromModal('ferramentas');},
+ 'go-tools'(){navFromModal('ferramentas');},'tools-quick'(){toolsQuickModal();},'evo-share'(el){return shareEvolution(el.dataset.sid);},
  'metro-toggle'(){metroTimer?stopMetronome():startMetronome();},
  'bpm-step'(el){setBpm(+S.ui.bpm+(+el.dataset.d));},'bpm-set'(el){setBpm(+el.dataset.b);},
  'bpm-tap'(){const now=performance.now();tapTimes=tapTimes.filter(t=>now-t<3000);tapTimes.push(now);const b=MC.tapTempo(tapTimes);if(b)setBpm(b);else toast('Toque mais uma vez no ritmo.');},
@@ -124,6 +124,6 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.ready){
 window.addEventListener('hashchange',()=>{const old=S.route;S.route=parseRoute();if(S.route.name==='aluno'&&!S.keepTab&&(old.name!=='aluno'||old.id!==S.route.id))S.ui.tab='visao';S.keepTab=false;S.dirtyCfg=false;closeModal(true);render();window.scrollTo(0,0);});
 async function boot(){S.route=parseRoute();render();const c=window.claude;if(!c||!c.use){S.nodb=true;render();return;}
  DB=await c.use('db');if(!DB){S.nodb=true;render();return;}subscribe();setTimeout(()=>checkLocalNotifs(),2500);}
-window.MF={MC,extenso,makeReceiptPDF,bdayNext,bdays,S,A,invInfo,invFinal,monthStats,toCents,money,attOf,recompute,buildAlerts,reportData,makePDF,csvOf,addMonths,dueFor,conflictsFor,genInvoices,setDB:d=>{DB=d;}};
+window.MF={MC,evolutionSummary,backupInfo,extenso,makeReceiptPDF,bdayNext,bdays,S,A,invInfo,invFinal,monthStats,toCents,money,attOf,recompute,buildAlerts,reportData,makePDF,csvOf,addMonths,dueFor,conflictsFor,genInvoices,setDB:d=>{DB=d;}};
 boot();
 })();

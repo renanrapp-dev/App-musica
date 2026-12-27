@@ -49,6 +49,8 @@ const S={ready:false,nodb:false,failed:false,slow:false,settings:null,students:[
  ui:{tab:'visao',finTab:'receber',agMode:'week',agDate:'',relTab:'fin',bpm:84,beats:4,sub:1,root:60,scale:'maior',chord:'maior',toolStudent:''},
  f:{alunos:{q:'',inst:'',status:'',day:'',fin:'',sort:'name',arch:false},fin:{month:'cur',student:'',status:'',method:'',from:'',to:'',q:'',pm:'cur'},freq:{period:'month'},rel:{from:'',to:''}}};
 function cfg(){const s=S.settings||{};return {...DEF,...s,tpl:{...DEF.tpl,...(s.tpl||{})},notif:{...DEF.notif,...(s.notif||{})},plans:s.plans&&s.plans.length?s.plans:DEF.plans,methods:s.methods&&s.methods.length?s.methods:DEF.methods};}
+function backupInfo(){const last=cfg().lastBackupAt||(typeof lastBackup==='function'?lastBackup():'');const age=window.MusicCore?window.MusicCore.backupAge(last,S.today||todayStr()):null;
+ return {last,age,due:age===null||age>7,txt:age===null?'nenhum backup baixado ainda':age===0?'último backup hoje':age===1?'último backup ontem':'último backup há '+age+' dias'};}
 S.today=todayStr();S.month=S.today.slice(0,7);S.ui.agDate=S.today;S.f.rel={from:addMonths(S.month,-5),to:S.month};
 
 /* ---------- regras financeiras (valores em centavos) ---------- */
