@@ -56,3 +56,36 @@ function checkLocalNotifs(force){try{if(localStorage.getItem('mf_notif')!=='1'||
  const key='mf_notif_'+S.today;if(!force&&localStorage.getItem(key))return;localStorage.setItem(key,'1');
  const today=S.lessons.filter(l=>l.date===S.today&&l.status==='agendada').length,over=S.invoices.filter(i=>!i.cancelled&&S.info[i.id]?.overdue).length;
  if(today||over)new Notification('MusicFlow',{body:[today?today+' aula(s) hoje':'',over?over+' mensalidade(s) vencida(s)':''].filter(Boolean).join(' · ')});}catch(e){}}
+
+/* ---------- ferramentas rápidas dentro da aula (sem perder o contexto) ---------- */
+function toolsQuickModal(){const u=S.ui,guitar=[['Mi grave',40],['Lá',45],['Ré',50],['Sol',55],['Si',59],['Mi agudo',64]];
+ modal({title:'Metrônomo e tons de referência',html:`<section class="stage"><div class="stage-head"><div><small>Metrônomo</small><h2><span id="bpm-num">${u.bpm}</span> <span class="bpm-unit">bpm</span></h2><p id="bpm-name">${MC.tempoName(u.bpm)}</p></div><div id="metro-ring" class="metro-ring"><button id="metro-play" class="playbtn" data-act="metro-toggle" aria-label="Iniciar ou parar metrônomo">▶ Iniciar</button></div></div>
+ <div class="beatdots" aria-hidden="true">${Array.from({length:+u.beats},(_,i)=>`<i class="beatdot${i?'':' first'}"></i>`).join('')}</div>
+ <label class="fld light"><span>Andamento</span><input id="bpm-range" type="range" min="30" max="240" value="${u.bpm}" aria-label="Batidas por minuto"></label>
+ <div class="toolrow"><button class="btn" data-act="bpm-step" data-d="-5">−5</button><button class="btn" data-act="bpm-step" data-d="-1">−1</button><button class="btn gold" data-act="bpm-tap">Toque no ritmo</button><button class="btn" data-act="bpm-step" data-d="1">+1</button><button class="btn" data-act="bpm-step" data-d="5">+5</button></div>
+ <div class="toolrow">${[60,72,84,96,120].map(b=>`<button class="chipbtn${+u.bpm===b?' on':''}" data-act="bpm-set" data-b="${b}">${b}</button>`).join('')}</div></section>
+ <h3>Tons de referência</h3><div class="notegrid">${MC.NOTES.map((n,i)=>`<button data-act="tone" data-midi="${60+i}"><b>${n}</b><small>${Math.round(MC.midiFreq(60+i))} Hz</small></button>`).join('')}</div>
+ <h3>Cordas do violão</h3><div class="toolrow">${guitar.map(g=>`<button class="btn sm" data-act="tone" data-midi="${g[1]}">${g[0]}</button>`).join('')}</div>
+ <div class="mf"><button type="button" class="btn primary" data-act="close">Voltar para a aula</button></div>`});}
+
+/* ---------- resumo de evolução compartilhável ---------- */
+function evolutionSummary(sid){const s=S.sById[sid];if(!s)return '';
+ const sk=MC.skillsProgress(s.skills),pr=practiceStats(s.id,s.practiceGoal||cfg().practiceGoal),
+ ls=S.lessons.filter(l=>l.studentId===s.id),at=attOf(ls),
+ recent=ls.filter(l=>l.status==='realizada'&&l.date>=addDays(S.today,-90)).length,
+ goals=S.goals.filter(g=>g.studentId===s.id&&g.status==='andamento'),
+ last=lastProgress(s.id),C=cfg(),lv=['A iniciar','Em desenvolvimento','Consolidando','Dominado'];
+ const lines=[`🎵 Evolução de ${first(s.name)}${s.instrument?' · '+s.instrument:''}${C.studio?' · '+C.studio:''}`,'',
+  `Habilidades: ${sk.pct}% do caminho (${sk.done} de ${sk.total} consolidadas)`,
+  ...MC.SKILLS.map((k,i)=>`• ${k}: ${lv[sk.vals[i]]}`),''];
+ if(s.currentSong)lines.push(`Música atual: ${s.currentSong}`);
+ if(goals.length)lines.push(`Meta em andamento: ${goals.map(g=>g.desc).join('; ')}`);
+ lines.push(`Prática: ${pr.week} min nesta semana (meta ${s.practiceGoal||C.practiceGoal} min) · sequência de ${pr.streak} dia(s)`);
+ lines.push(`Aulas realizadas nos últimos 90 dias: ${recent}${at.pct!==null?' · presença de '+at.pct+'%':''}`);
+ if(last&&last.nextStep)lines.push(`Próximo passo: ${last.nextStep}`);
+ if(C.teacher)lines.push('',`— ${first(C.teacher)}`);
+ return lines.join('\n');}
+async function shareEvolution(sid){const s=S.sById[sid];if(!s)return;const text=evolutionSummary(sid);
+ if(navigator.share){try{await navigator.share({title:'Evolução de '+first(s.name),text});return;}catch(e){if(e&&e.name==='AbortError')return;}}
+ try{await navigator.clipboard.writeText(text);toast('Resumo de evolução copiado. Cole no WhatsApp de quem quiser.');return;}catch(e){}
+ modal({title:'Resumo de evolução de '+first(s.name),html:`${fld('Texto do resumo',area('text',text,{rows:14}))}<div class="mf"><button type="button" class="btn" data-act="copy">Copiar texto</button><a class="btn primary" target="_blank" rel="noopener" href="${waLink(s.guardianPhone||s.whatsapp||s.phone,text)}">${ICON('chat')}Abrir no WhatsApp</a></div>`});}
